@@ -1,0 +1,72 @@
+// REMOTE (sender) - ESP32-C3 SuperMini and two joysticks
+
+#include <WiFi.h>
+#include <esp_now.h>
+#include <esp_wifi.h>
+
+// Put the address of the CAR board here (car.ino prints it).
+uint8_t carAddress[] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+
+const int LEFT_X  = 0;   // steering
+const int LEFT_Y  = 1;   // extra 1
+const int RIGHT_X = 3;   // extra 2
+const int RIGHT_Y = 4;   // speed
+
+// Something moves the wrong way? Change its false to true.
+const bool FLIP_STEER = false, FLIP_SPEED = false, FLIP_EXTRA1 = false, FLIP_EXTRA2 = false;
+
+// The same in both programs. Every value is 1000 to 2000, the middle is 1500.
+struct Sticks { uint16_t steer, speed, extra1, extra2; };
+
+int center[5];           // where each stick rests, measured at switch-on
+
+int readStick(int pin) {
+  int sum = 0;
+  for (int i = 0; i < 8; i++) sum += analogRead(pin);
+  return sum / 8;
+}
+
+// Stick position to 1000..2000. A small zone around the middle counts as the middle.
+uint16_t toPulse(int pin, bool flip) {
+  const int ZONE = 120;
+  int v = readStick(pin) - center[pin], out = 0;
+  if (v >  ZONE) out = map(v,  ZONE, 4095 - center[pin], 0,  500);
+  if (v < -ZONE) out = map(v, -ZONE, -center[pin],       0, -500);
+  out = constrain(out, -500, 500);
+  return 1500 + (flip ? -out : out);
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(300);
+  for (int pin : { LEFT_X, LEFT_Y, RIGHT_X, RIGHT_Y }) {
+    center[pin] = readStick(pin);                                             // do not touch the sticks now
+    if (center[pin] < 1200 || center[pin] > 3200) { delay(500); ESP.restart(); }   // touched, or not wired: try again
+  }
+
+  WiFi.mode(WIFI_STA);
+  WiFi.STA.begin();
+  esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N | WIFI_PROTOCOL_LR);   // long range
+  esp_wifi_set_channel(1, WIFI_SECOND_CHAN_NONE);
+
+  if (esp_now_init() != ESP_OK) { delay(1000); ESP.restart(); }
+  esp_now_peer_info_t car = {};
+  memcpy(car.peer_addr, carAddress, 6);
+  car.ifidx = WIFI_IF_STA;
+  if (esp_now_add_peer(&car) != ESP_OK) Serial.println("Check the car's address");
+
+  esp_now_rate_config_t rate = {};
+  rate.phymode = WIFI_PHY_MODE_LR;
+  rate.rate = WIFI_PHY_RATE_LORA_250K;                                        // slow, but it reaches far
+  if (esp_now_set_peer_rate_config(carAddress, &rate) != ESP_OK) Serial.println("Long range is not on");
+}
+
+void loop() {
+  Sticks s;
+  s.steer  = toPulse(LEFT_X,  FLIP_STEER);
+  s.speed  = toPulse(RIGHT_Y, FLIP_SPEED);
+  s.extra1 = toPulse(LEFT_Y,  FLIP_EXTRA1);
+  s.extra2 = toPulse(RIGHT_X, FLIP_EXTRA2);
+  esp_now_send(carAddress, (uint8_t *)&s, sizeof(s));
+  delay(20);                                                                  // 50 times a second
+}
