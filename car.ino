@@ -9,6 +9,7 @@ const int STEER_PIN = 3;   // steering servo, signal wire
 const int ESC_PIN   = 1;   // ESC, signal wire
 const int EXTRA1    = 0;   // free: a servo here follows the left stick, up and down
 const int EXTRA2    = 4;   // free: a servo here follows the right stick, left and right
+const int LAMP      = 8;   // the board's own blue lamp (LOW = on)
 
 const int CENTER = 1500;                // servo in the middle, motor off
 const unsigned long SAFETY_MS = 500;    // no signal for this long: motor off
@@ -37,6 +38,8 @@ void pulse(int pin, int us) { ledcWrite(pin, us * 16384UL / 20000); }
 
 void setup() {
   Serial.begin(115200);
+  pinMode(LAMP, OUTPUT);
+  digitalWrite(LAMP, HIGH);
   for (int pin : { STEER_PIN, ESC_PIN, EXTRA1, EXTRA2 }) {
     ledcAttach(pin, 50, 14);
     pulse(pin, CENTER);                 // the ESC needs "motor off" when it starts
@@ -56,6 +59,7 @@ void loop() {
   unsigned long last = lastSignal;      // read first: a new signal may arrive at this moment
   bool signal = connected && millis() - last < SAFETY_MS;
 
+  digitalWrite(LAMP, signal ? LOW : HIGH);   // lamp on: connected
   pulse(STEER_PIN, steer);
   pulse(EXTRA1, extra1);
   pulse(EXTRA2, extra2);

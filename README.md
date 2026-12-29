@@ -44,6 +44,7 @@ Pins 0 and 4 are free: a servo there follows the other direction of the left and
 5. Upload `car.ino` to the car board. Open the Serial Monitor (115200) and copy the address it prints.
 6. Paste it into `carAddress` in `remote.ino`. Upload that to the remote board.
 7. Lift the car so that its wheels turn freely. Switch the remote on without touching the sticks, then connect the car battery.
+   Blue lamp on the remote's board: ready. Blue lamp on the car's board: connected.
 
 Left stick, left and right: steering. Right stick, up and down: speed. Something moves the wrong way: change its `FLIP_` line in `remote.ino` to `true`.
 Motor does not start: calibrate the ESC as its manual says.

@@ -11,6 +11,7 @@ const int LEFT_X  = 0;   // steering
 const int LEFT_Y  = 1;   // extra 1
 const int RIGHT_X = 3;   // extra 2
 const int RIGHT_Y = 4;   // speed
+const int LAMP    = 8;   // the board's own blue lamp (LOW = on)
 
 // Something moves the wrong way? Change its false to true.
 const bool FLIP_STEER = false, FLIP_SPEED = false, FLIP_EXTRA1 = false, FLIP_EXTRA2 = false;
@@ -59,6 +60,9 @@ void setup() {
   rate.phymode = WIFI_PHY_MODE_LR;
   rate.rate = WIFI_PHY_RATE_LORA_250K;                                        // slow, but it reaches far
   if (esp_now_set_peer_rate_config(carAddress, &rate) != ESP_OK) Serial.println("Long range is not on");
+
+  pinMode(LAMP, OUTPUT);
+  digitalWrite(LAMP, LOW);   // lamp on: the remote is ready
 }
 
 void loop() {
