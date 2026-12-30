@@ -13,13 +13,15 @@ const int RIGHT_X = 3;   // extra 2
 const int RIGHT_Y = 4;   // speed
 const int LAMP    = 8;   // the board's own blue lamp (LOW = on)
 
-// Something moves the wrong way? Change its false to true.
-const bool FLIP_STEER = false, FLIP_SPEED = false, FLIP_EXTRA1 = false, FLIP_EXTRA2 = false;
+// Set for joysticks with their pins to the middle of the box, as in the video.
+// Something moves the wrong way? Change its true to false, or its false to true. Do not touch the wires.
+const bool FLIP_STEER = true, FLIP_SPEED = true, FLIP_EXTRA1 = false, FLIP_EXTRA2 = false;
 
 // The same in both programs. Every value is 1000 to 2000, the middle is 1500.
 struct Sticks { uint16_t steer, speed, extra1, extra2; };
 
 int center[5];           // where each stick rests, measured at switch-on
+volatile bool waiting = false;   // the last packet is still on its way
 
 int readStick(int pin) {
   int sum = 0;
@@ -41,8 +43,13 @@ void setup() {
   Serial.begin(115200);
   delay(300);
   for (int pin : { LEFT_X, LEFT_Y, RIGHT_X, RIGHT_Y }) {
-    center[pin] = readStick(pin);                                             // do not touch the sticks now
-    if (center[pin] < 1200 || center[pin] > 3200) { delay(500); ESP.restart(); }   // touched, or not wired: try again
+    while (true) {                                                            // do not touch the sticks now
+      int first = readStick(pin);
+      delay(100);
+      center[pin] = readStick(pin);
+      if (center[pin] > 1800 && center[pin] < 3100 && abs(center[pin] - first) < 40) break;
+      Serial.printf("Pin %d reads %d: the stick is touched, or not wired\n", pin, center[pin]);
+    }
   }
 
   WiFi.mode(WIFI_STA);
@@ -51,6 +58,7 @@ void setup() {
   esp_wifi_set_channel(1, WIFI_SECOND_CHAN_NONE);
 
   if (esp_now_init() != ESP_OK) { delay(1000); ESP.restart(); }
+  esp_now_register_send_cb([](auto, esp_now_send_status_t) { waiting = false; });
   esp_now_peer_info_t car = {};
   memcpy(car.peer_addr, carAddress, 6);
   car.ifidx = WIFI_IF_STA;
@@ -71,6 +79,14 @@ void loop() {
   s.speed  = toPulse(RIGHT_Y, FLIP_SPEED);
   s.extra1 = toPulse(LEFT_Y,  FLIP_EXTRA1);
   s.extra2 = toPulse(RIGHT_X, FLIP_EXTRA2);
-  esp_now_send(carAddress, (uint8_t *)&s, sizeof(s));
-  delay(20);                                                                  // 50 times a second
+
+  static unsigned long sentAt = 0;
+  if (!waiting || millis() - sentAt > 200) {                                  // one packet at a time
+    waiting = true;
+    sentAt = millis();
+    bool ok = esp_now_send(carAddress, (uint8_t *)&s, sizeof(s)) == ESP_OK;
+    if (!ok) waiting = false;
+    digitalWrite(LAMP, ok ? LOW : HIGH);                                      // lamp off: cannot send, check carAddress
+  }
+  delay(20);                                                                  // up to 50 times a second
 }

@@ -23,12 +23,14 @@ volatile bool connected = false;
 
 void onReceive(const esp_now_recv_info_t *info, const uint8_t *bytes, int length) {
   Sticks s;
-  if (length != sizeof(s)) return;
+  if (length != sizeof(s) || (info->des_addr[0] & 1)) return;            // wrong size, or sent to everybody: not our remote
   memcpy(&s, bytes, sizeof(s));
-  steer  = constrain(s.steer, 1000, 2000);
-  speed_ = constrain(s.speed, 1000, 2000);
-  extra1 = constrain(s.extra1, 1000, 2000);
-  extra2 = constrain(s.extra2, 1000, 2000);
+  for (uint16_t v : { s.steer, s.speed, s.extra1, s.extra2 })
+    if (v < 1000 || v > 2000) return;                                    // not our remote
+  steer = s.steer;
+  speed_ = s.speed;
+  extra1 = s.extra1;
+  extra2 = s.extra2;
   lastSignal = millis();
   connected = true;
 }
@@ -64,8 +66,11 @@ void loop() {
   pulse(EXTRA1, extra1);
   pulse(EXTRA2, extra2);
 
-  if (signal) pulse(ESC_PIN, speed_);
-  else        pulse(ESC_PIN, CENTER);   // SAFETY: no signal, motor off
+  // SAFETY: no signal, motor off. It starts again only after the speed stick was in the middle once.
+  static bool armed = false;
+  if (!signal) armed = false;
+  else if (speed_ == CENTER) armed = true;
+  pulse(ESC_PIN, armed ? speed_ : CENTER);
 
   // Until the remote is found, print this board's address, ready to paste.
   static unsigned long lastPrint = 0;
