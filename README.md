@@ -7,6 +7,12 @@ A two-stick remote and a receiver for an RC car, made from two ESP32-C3 SuperMin
 2 x ESP32-C3 SuperMini, 2 x joystick module, 1 x 18650 cell, 1 x TP4056 charging board, 1 x switch.
 In the car: a servo for the steering, an ESC with a 5V output (BEC), a motor and its battery.
 
+## Connection diagram
+
+![Connection diagram of the remote and the car](wiring.png)
+
+A dot means the wires are joined. Without a dot they only cross.
+
 ## Wiring: remote
 
 | From | To |
